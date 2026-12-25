@@ -148,3 +148,17 @@ and how we handle external contributions.
 ## License
 This project is licensed under the Apache License, Version 2.0. See the
 [LICENSE](LICENSE) file for details.
+
+### Portrait workflow export
+
+With the GNM prediction environment and model access configured, put one
+authorized frontal JPEG or PNG in an external job directory as `upload`.
+From this checkout run `python -m gnm.prediction.examples.export_head "$JOB"`.
+Keep the complete directory private. It contains the oriented neutral skin
+(`head.obj`, metres), corrected input (`portrait.png`), observations and UVs
+(`features.npz`) and identity, expression and pose (`parameters.npz`).
+Vertex order and triangle order matter to downstream fitting.
+
+Use the same job directory with `python -m ahmr.gnm_portrait "$JOB"` in
+HumanReconstruct. See `tools/portrait_stages/README.md` there for offline
+V1–V7 review and `docs/portrait-gnm.md` in humanoit for the editor.
