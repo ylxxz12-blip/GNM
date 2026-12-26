@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from gnm.prediction.examples.export_head import export_skin, photo_rotation
+from gnm.prediction.examples.export_head import export_skin, lip_rim, photo_rotation
 import numpy as np
 
 
@@ -22,6 +22,16 @@ class SyntheticHead:
 
 
 class ExportTest(unittest.TestCase):
+    def test_lip_rim_requires_one_oriented_exterior_loop(self):
+        # Unsorted faces, different starting corners, unrelated skin triangle.
+        faces = np.array([[2, 4, 1], [0, 1, 4], [4, 3, 0], [2, 3, 4], [0, 1, 3]])
+        mouth = np.arange(5) == 4
+        np.testing.assert_array_equal(lip_rim(faces, ~mouth, mouth), [0, 1, 2, 3])
+        for invalid in (faces[1:], np.vstack([faces, faces[0]])):
+            self.assertEqual(lip_rim(invalid, ~mouth, mouth).size, 0)
+        two = np.tile(mouth, 2)
+        self.assertEqual(lip_rim(np.vstack([faces, faces + 5]), ~two, two).size, 0)
+
     def test_skin_is_frontal_with_compact_one_based_indices(self):
         with TemporaryDirectory() as tmp:
             dest = Path(tmp) / 'model.obj'

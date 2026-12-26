@@ -32,6 +32,31 @@ def photo_rotation(neutral, posed):
     return u @ np.diag([1., 1., np.linalg.det(u @ vt)]) @ vt
 
 
+def lip_rim(faces, exterior, mouth):
+    """Return the ordered exterior lip edge in compact skin vertex IDs.
+
+    Use the winding of the triangles leading into the oral cavity. An open
+    chain, branch or multiple cycles do not define a unique contact surface.
+    """
+    empty = np.empty(0, dtype=np.int64)
+    border = faces[(exterior[faces].sum(1) == 2) & (mouth[faces].sum(1) == 1)]
+    if len(border) < 3:
+        return empty
+    start = mouth[border].argmax(1)
+    edges = border[np.arange(len(border))[:, None],
+                   (start[:, None] + [1, 2]) % 3]
+    following = dict(edges)
+    if (len(following) != len(edges) or set(following) != set(following.values())
+            or not exterior[edges].all()):
+        return empty
+    node = min(following)
+    loop = []
+    while node in following:
+        loop.append(node)
+        node = following.pop(node)
+    return np.asarray(loop, dtype=np.int64) if not following else empty
+
+
 def export_skin(model, identity, destination, prediction=None):
     """Orient by anatomical groups, keeping only referenced skin vertices."""
     vertices = model(identity=identity)
@@ -117,7 +142,9 @@ def reconstruct(folder):
     model = gnm_numpy.GNM.from_remote(**args)
     rotation = export_skin(model, prediction.identity[0], folder / 'head.obj', prediction)
     landmarks_2d = glr.predict_from_image(image, roi=glr.roi_from_box(boxes[0]))
-    indices = np.unique(model.triangles_group('skin'))
+    indices, compact = np.unique(model.triangles_group('skin'), return_inverse=True)
+    mouth = model.vertex_group_mask('mouth_sock')[indices]
+    exterior = model.vertex_group_mask('skin_exterior')[indices]
     ids = np.asarray(glr.decoder.metadata.landmark_indices)
     keep = np.isin(ids, indices)
     from gnm.shape import gnm_landmarks
@@ -138,7 +165,7 @@ def reconstruct(folder):
              skin_uv=model.triangle_uvs_group('skin'),
              ears=model.vertex_group_mask('ears')[indices],
              sockets=model.vertex_group_mask('eye_sockets')[indices],
-             mouth=model.vertex_group_mask('mouth_sock')[indices],
+             mouth=mouth, lip_rim=lip_rim(compact.reshape(-1, 3), exterior, mouth),
              ids=np.searchsorted(indices, ids[keep]),
              pixels=landmarks_2d.image_coordinates[0][keep],
              sparse=np.searchsorted(indices, sparse.indices), weights=sparse.weights)

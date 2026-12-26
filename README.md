@@ -171,4 +171,8 @@ digests for the neutral mesh, portrait and parameters, and, when available,
 `pixel_sigma`, the RMS GLR uncertainty in source pixels per retained
 observation. This allows the consumer to reject mixed jobs and downweight
 uncertain observations. The digests detect mismatches, not authenticity.
+New exports also include `lip_rim`, an ordered loop of zero-based skin vertex
+indices where the exterior meets the oral cavity. It is empty if the topology
+does not identify one closed loop. Consumers can skip lip contact when the field
+is absent or empty.
 Use trusted local inputs only. No model weights or portrait files belong in Git.
