@@ -162,3 +162,13 @@ Vertex order and triangle order matter to downstream fitting.
 Use the same job directory with `python -m ahmr.gnm_portrait "$JOB"` in
 HumanReconstruct. See `tools/portrait_stages/README.md` there for offline
 V1–V7 review and `docs/portrait-gnm.md` in humanoit for the editor.
+
+For automatic V8–V18 fitting use a fresh directory for each input. Run
+`python -m ahmr.portrait_refine "$JOB" --through 18` from HumanReconstruct
+in the GNM Python environment. The editor also offers a white mesh review.
+The `features.npz` schema 2 adds `image_size_px` (width, height), SHA-256
+digests for the neutral mesh, portrait and parameters, and, when available,
+`pixel_sigma`, the RMS GLR uncertainty in source pixels per retained
+observation. This allows the consumer to reject mixed jobs and downweight
+uncertain observations. The digests detect mismatches, not authenticity.
+Use trusted local inputs only. No model weights or portrait files belong in Git.

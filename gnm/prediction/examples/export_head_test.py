@@ -44,3 +44,35 @@ class ExportTest(unittest.TestCase):
     def test_invalid_coordinates_rejected(self):
         with self.assertRaises(ValueError):
             export_skin(SyntheticHead(), [np.nan], None)
+
+
+class MetadataTest(unittest.TestCase):
+    def test_export_links_source_and_filters_uncertainty(self):
+        from gnm.prediction.examples.export_head import refinement_metadata
+        with TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            for name in ('head.obj', 'portrait.png', 'parameters.npz'):
+                (job / name).write_bytes(name.encode())
+            keep = np.array([True, False, True])
+            def metadata(sigmas):
+                return refinement_metadata(job, (400, 300), keep, sigmas)
+            old = metadata(None)
+            self.assertNotIn('pixel_sigma', old)
+            np.testing.assert_array_equal(old['image_size_px'], [400, 300])
+            (job / 'portrait.png').write_bytes(b'changed')
+            new = metadata(np.array([[[3, 4], [8, 9], [5, 5]]]))
+            self.assertNotEqual(old['portrait_sha256'], new['portrait_sha256'])
+            self.assertEqual(old['head_sha256'], new['head_sha256'])
+            np.testing.assert_allclose(new['pixel_sigma'], [np.sqrt(12.5), 5])
+            np.testing.assert_allclose(metadata(np.ones((1, 3, 1)))['pixel_sigma'], [1, 1])
+            with self.assertRaises(ValueError):
+                metadata(np.ones((1, 2, 1)))
+
+    def test_existing_photo_not_overwritten(self):
+        from gnm.prediction.examples.export_head import reconstruct
+        with TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            (job / 'portrait.png').write_bytes(b'old')
+            with self.assertRaises(FileExistsError):
+                reconstruct(job)
+            self.assertEqual((job / 'portrait.png').read_bytes(), b'old')

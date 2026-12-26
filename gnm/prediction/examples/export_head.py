@@ -1,9 +1,25 @@
 """Export a neutral GNM v4 head for a frontal portrait refinement session."""
 import argparse
+import hashlib
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageOps
+
+
+def refinement_metadata(folder, image_size, keep, sigmas):
+    """Bind the observations to this exact mesh, registration and photo."""
+    result = dict(portrait_schema=2, image_size_px=np.asarray(image_size, dtype=np.int32))
+    for key, name in [('head', 'head.obj'), ('portrait', 'portrait.png'),
+                      ('parameters', 'parameters.npz')]:
+        result[key + '_sha256'] = hashlib.sha256((folder / name).read_bytes()).hexdigest()
+    if sigmas is not None:
+        # Decoder uncertainties may be isotropic or separate for x and y.
+        sigma = np.asarray(sigmas[0], dtype=float)
+        if sigma.shape not in ((len(keep), 1), (len(keep), 2)):
+            raise ValueError('Unexpected GLR uncertainty dimensions')
+        result['pixel_sigma'] = np.sqrt(np.mean(sigma[keep] ** 2, axis=1)).astype(np.float32)
+    return result
 
 
 def photo_rotation(neutral, posed):
@@ -68,6 +84,9 @@ def export_skin(model, identity, destination, prediction=None):
 
 
 def reconstruct(folder):
+    if any((folder / name).exists() for name in
+           ('head.obj', 'portrait.png', 'features.npz', 'parameters.npz')):
+        raise FileExistsError('Use a new job directory for each portrait')
     with Image.open(folder / 'upload', formats=['JPEG', 'PNG']) as source:
         if source.width * source.height > 24_000_000 or getattr(source, 'is_animated', False):
             raise ValueError('Use one still photo up to 24 megapixels')
@@ -111,7 +130,11 @@ def reconstruct(folder):
     for side in ('right_eye', 'left_eye'):
         mask = model.vertex_group_mask(side)
         eye_data[side] = landmarks_2d.image_coordinates[0][mask[ids]]
-    np.savez(folder / 'features.npz', **eye_data,
+    np.savez(folder / 'parameters.npz', identity=prediction.identity,
+             expression=prediction.expression, rotations=prediction.rotations,
+             translation=prediction.translation, photo_rotation=rotation)
+    metadata = refinement_metadata(folder, photo.size, keep, landmarks_2d.image_sigmas)
+    np.savez(folder / 'features.npz', **eye_data, **metadata,
              skin_uv=model.triangle_uvs_group('skin'),
              ears=model.vertex_group_mask('ears')[indices],
              sockets=model.vertex_group_mask('eye_sockets')[indices],
@@ -119,9 +142,6 @@ def reconstruct(folder):
              ids=np.searchsorted(indices, ids[keep]),
              pixels=landmarks_2d.image_coordinates[0][keep],
              sparse=np.searchsorted(indices, sparse.indices), weights=sparse.weights)
-    np.savez(folder / 'parameters.npz', identity=prediction.identity,
-             expression=prediction.expression, rotations=prediction.rotations,
-             translation=prediction.translation, photo_rotation=rotation)
 
 
 if __name__ == '__main__':
